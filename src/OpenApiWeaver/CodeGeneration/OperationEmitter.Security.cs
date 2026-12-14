@@ -31,6 +31,10 @@ internal sealed partial class OperationEmitter
         }
     }
 
+    // Requirement selection checks the readonly field for null, but flow analysis cannot follow the index.
+    private static string GetApiKeyExpression(OperationGroupItem operation, SecuritySchemeBinding securityScheme)
+        => operation.SecurityRequirements is null ? securityScheme.FieldName : securityScheme.FieldName + "!";
+
     private void EmitSecuritySchemeBlock(IndentedStringBuilder writer, OperationGroupItem operation, SecuritySchemeBinding securityScheme, Action emitBody)
     {
         if (operation.SecurityRequirements is null)
