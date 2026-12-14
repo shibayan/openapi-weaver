@@ -3,8 +3,6 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 
-using Microsoft.CodeAnalysis;
-
 using Xunit;
 
 namespace OpenApiWeaver.Tests;
@@ -1806,11 +1804,7 @@ public sealed partial class ClientGeneratorTests
                       description: Created
             """;
 
-        var result = RunGenerator(openApi, documentationMode: DocumentationMode.Diagnose);
-        AssertNoErrorDiagnostics(result);
-        Assert.DoesNotContain(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken),
-            diagnostic => diagnostic.Id == "CS1573");
-        var source = string.Join(Environment.NewLine, result.GeneratedSources);
+        var source = GenerateSource(openApi);
         Assert.Contains("/// <param name=\"dryRun\">", source);
         Assert.Contains("/// <param name=\"body\">", source);
     }

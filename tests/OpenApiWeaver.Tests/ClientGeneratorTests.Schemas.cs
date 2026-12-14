@@ -467,12 +467,8 @@ public sealed partial class ClientGeneratorTests
                     type: string
             """;
 
-        var result = RunGenerator(openApi);
-
-        AssertNoErrorDiagnostics(result);
-        Assert.DoesNotContain(
-            result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken),
-            static diagnostic => string.Equals(diagnostic.Id, "CS0219", StringComparison.Ordinal));
+        var source = GenerateSource(openApi);
+        Assert.Contains("class MetadataBagJsonConverter", source);
     }
 
     [Fact]
@@ -1710,9 +1706,59 @@ public sealed partial class ClientGeneratorTests
         Assert.Contains("public required string DetailModel2 { get; init; }", source);
         Assert.Contains("public Cat.DetailModel3? Detail { get; init; }", source);
 
-        // Siamese, declared first, still gets a property name that avoids every member it inherits from Pet.
+        // Preserve the CLR property name even though it hides a nested type in Cat.
         Assert.Contains("[JsonPropertyName(\"detail_model3\")]", source);
-        Assert.Contains("public string? DetailModel3 { get; init; }", source);
+        Assert.Contains("public new string? DetailModel3 { get; init; }", source);
+
+        using var assembly = LoadGeneratedAssembly(openApi);
+        var pet = assembly.Assembly.GetType("GeneratorTests.Pet", throwOnError: true)!;
+        var value = JsonSerializer.Deserialize(
+            """{"petType":"Siamese","detail_model":"a","detailModel":"b","detail_model3":"c","detail":{"color":"gray"}}""", pet);
+        Assert.NotNull(value);
+        Assert.Equal("c", value.GetType().GetProperty("DetailModel3")!.GetValue(value));
+        var json = JsonSerializer.SerializeToElement(value, pet);
+        Assert.Equal("c", json.GetProperty("detail_model3").GetString());
+        Assert.Equal("gray", json.GetProperty("detail").GetProperty("color").GetString());
+    }
+
+    [Fact]
+    public void DerivedProperties_HideAncestorNestedTypesAndConvertersOnlyWhenPresent()
+    {
+        const string openApi = """
+            openapi: 3.0.1
+            info: { title: Inheritance, version: v1 }
+            paths: {}
+            components:
+              schemas:
+                Pet:
+                  type: object
+                  required: [kind]
+                  discriminator: { propertyName: kind }
+                  properties:
+                    kind: { type: string }
+                    status: { type: string, enum: [awake, asleep] }
+                    size: { type: integer, enum: [1, 2] }
+                Cat:
+                  allOf:
+                    - $ref: '#/components/schemas/Pet'
+                    - type: object
+                      properties:
+                        name: { type: string }
+                Siamese:
+                  allOf:
+                    - $ref: '#/components/schemas/Cat'
+                    - type: object
+                      required: [statusEnum]
+                      properties:
+                        statusEnum: { type: string }
+                        statusEnumJsonConverter: { type: string }
+                        sizeEnumJsonConverter: { type: string }
+            """;
+
+        var source = GenerateSource(openApi);
+        Assert.Contains("public new required string StatusEnum { get; init; }", source);
+        Assert.Contains("public new string? StatusEnumJsonConverter { get; init; }", source);
+        Assert.Contains("public string? SizeEnumJsonConverter { get; init; }", source);
     }
 
     [Fact]

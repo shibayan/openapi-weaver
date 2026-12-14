@@ -13,6 +13,10 @@ updates:
       nuget:
         patterns:
           - "*"
+    # Only the generator references Common directly. Keep its compiler host baseline.
+    ignore:
+      - dependency-name: "Microsoft.CodeAnalysis.Common"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: "npm"
     directory: "/docs"

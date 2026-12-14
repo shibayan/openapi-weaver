@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -109,7 +110,27 @@ public sealed partial class ClientGenerator : IIncrementalGenerator
     }
 
     private static string SanitizeHintName(string value)
-        => value.Replace('<', '_').Replace('>', '_').Replace('.', '_').Replace('\\', '_').Replace('/', '_').Replace(':', '_');
+    {
+        // Roslyn rejects some valid path characters (for example '#' in a temporary directory).
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (char.IsLetterOrDigit(ch) || ch is '_' or '-' or ' ')
+            {
+                builder.Append(ch);
+            }
+            else if (ch is '.' or '\\' or '/' or ':')
+            {
+                builder.Append('_');
+            }
+            else
+            {
+                builder.Append('_').Append(((int)ch).ToString("X4", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private sealed class UnsupportedGenerationException(string message, UnsupportedFeatureKind kind = UnsupportedFeatureKind.General) : Exception(message)
     {
