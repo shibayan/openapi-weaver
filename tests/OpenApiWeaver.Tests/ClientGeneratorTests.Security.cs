@@ -46,6 +46,49 @@ public sealed partial class ClientGeneratorTests
     }
 
     [Fact]
+    public void ApiKeySecurityRequirements_CompileWithoutNullableArgumentWarnings()
+    {
+        const string openApi = """
+            openapi: 3.0.3
+            info:
+              title: Security API
+              version: v1
+            security:
+              - queryKey: []
+            paths:
+              /items:
+                get:
+                  operationId: listItems
+                  responses:
+                    '200':
+                      description: OK
+                post:
+                  operationId: createItem
+                  security:
+                    - queryKey: []
+                      cookieKey: []
+                  responses:
+                    '204':
+                      description: Created
+            components:
+              securitySchemes:
+                queryKey:
+                  type: apiKey
+                  in: query
+                  name: api-key
+                cookieKey:
+                  type: apiKey
+                  in: cookie
+                  name: session
+            """;
+
+        var result = RunGenerator(openApi);
+        AssertNoErrorDiagnostics(result);
+        Assert.DoesNotContain(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken),
+            diagnostic => diagnostic.Id == "CS8604");
+    }
+
+    [Fact]
     public void BearerSecurityScheme_GeneratesAuthorizationHeaderInitialization()
     {
         const string openApi = """

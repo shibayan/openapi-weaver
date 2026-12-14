@@ -52,7 +52,10 @@ internal sealed partial class OperationEmitter(ClientModel model)
                 optionalMethodParameters.Add($"{parameterDeclaration} = default");
             }
 
-            parameterDocumentation.Add(new KeyValuePair<string, string?>(parameter.ParameterName, parameter.Description));
+            var description = string.IsNullOrWhiteSpace(parameter.Description)
+                ? $"The value of the '{parameter.WireName}' parameter."
+                : parameter.Description;
+            parameterDocumentation.Add(new KeyValuePair<string, string?>(parameter.ParameterName, description));
         }
 
         if (operation.RequestBody is not null)
@@ -67,7 +70,10 @@ internal sealed partial class OperationEmitter(ClientModel model)
                 optionalMethodParameters.Add($"{bodyParameter} = default");
             }
 
-            parameterDocumentation.Add(new KeyValuePair<string, string?>(operation.RequestBody.ParameterName, operation.RequestBody.Description));
+            var description = string.IsNullOrWhiteSpace(operation.RequestBody.Description)
+                ? "The request body."
+                : operation.RequestBody.Description;
+            parameterDocumentation.Add(new KeyValuePair<string, string?>(operation.RequestBody.ParameterName, description));
         }
 
         var methodParameters = new List<string>(requiredMethodParameters.Count + optionalMethodParameters.Count + 1);
@@ -120,7 +126,7 @@ internal sealed partial class OperationEmitter(ClientModel model)
             {
                 EmitSecuritySchemeBlock(writer, operation, securityScheme, () =>
                 {
-                    writer.Append("OpenApiClientHelpers.AppendQueryParameter(pathBuilder, ref hasQuery, \"").Append(EscapeStringLiteral(Uri.EscapeDataString(securityScheme.HeaderOrParameterName))).Append("\", ").Append(securityScheme.FieldName).AppendLine(");");
+                    writer.Append("OpenApiClientHelpers.AppendQueryParameter(pathBuilder, ref hasQuery, \"").Append(EscapeStringLiteral(Uri.EscapeDataString(securityScheme.HeaderOrParameterName))).Append("\", ").Append(GetApiKeyExpression(operation, securityScheme)).AppendLine(");");
                 });
             }
 
@@ -152,7 +158,7 @@ internal sealed partial class OperationEmitter(ClientModel model)
                 {
                     EmitSecuritySchemeBlock(writer, operation, securityScheme, () =>
                     {
-                        writer.Append("OpenApiClientHelpers.AppendCookieParameter(cookieBuilder, \"").Append(EscapeStringLiteral(Uri.EscapeDataString(securityScheme.HeaderOrParameterName))).Append("\", ").Append(securityScheme.FieldName).AppendLine(");");
+                        writer.Append("OpenApiClientHelpers.AppendCookieParameter(cookieBuilder, \"").Append(EscapeStringLiteral(Uri.EscapeDataString(securityScheme.HeaderOrParameterName))).Append("\", ").Append(GetApiKeyExpression(operation, securityScheme)).AppendLine(");");
                     });
                     continue;
                 }

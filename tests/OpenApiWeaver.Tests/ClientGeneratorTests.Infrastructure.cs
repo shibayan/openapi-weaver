@@ -60,12 +60,14 @@ public sealed partial class ClientGeneratorTests
     private static GeneratorTestResult RunGenerator(
         string openApi,
         IReadOnlyDictionary<string, string>? additionalFileOptions = null,
-        bool isOpenApiWeaverDocument = true)
+        bool isOpenApiWeaverDocument = true,
+        DocumentationMode documentationMode = DocumentationMode.Parse)
     {
         var generator = new ClientGenerator();
         // Mirror the symbols the SDK defines for a net10.0 project so version-conditional generated code compiles as in real builds.
         var parseOptions = new CSharpParseOptions(
             LanguageVersion.Preview,
+            documentationMode,
             preprocessorSymbols: ["NET", "NET10_0", "NETCOREAPP", "NET8_0_OR_GREATER", "NET9_0_OR_GREATER", "NET10_0_OR_GREATER"]);
         var syntaxTree = CSharpSyntaxTree.ParseText("public sealed class Marker {}", parseOptions);
 

@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 
+using Microsoft.CodeAnalysis;
+
 using Xunit;
 
 namespace OpenApiWeaver.Tests;
@@ -1773,6 +1775,44 @@ public sealed partial class ClientGeneratorTests
         Assert.Contains("/// <returns>", source);
         Assert.Contains("/// The matching pet.", source);
         Assert.Contains("/// Operations for managing pets.", source);
+    }
+
+    [Fact]
+    public void MissingDescriptions_StillDocumentParametersAndRequestBody()
+    {
+        const string openApi = """
+            openapi: 3.0.3
+            info:
+              title: Items API
+              version: v1
+            paths:
+              /items:
+                post:
+                  operationId: createItem
+                  parameters:
+                    - name: dry-run
+                      in: query
+                      description: "   "
+                      schema:
+                        type: boolean
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema:
+                          type: string
+                  responses:
+                    '204':
+                      description: Created
+            """;
+
+        var result = RunGenerator(openApi, documentationMode: DocumentationMode.Diagnose);
+        AssertNoErrorDiagnostics(result);
+        Assert.DoesNotContain(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken),
+            diagnostic => diagnostic.Id == "CS1573");
+        var source = string.Join(Environment.NewLine, result.GeneratedSources);
+        Assert.Contains("/// <param name=\"dryRun\">", source);
+        Assert.Contains("/// <param name=\"body\">", source);
     }
 
     [Fact]
