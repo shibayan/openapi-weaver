@@ -18,11 +18,12 @@
 
 ## Validation
 
-<!-- List the commands or manual checks you ran, for example: `dotnet test OpenApiWeaver.slnx`. -->
+<!-- List the SDK versions, commands or manual checks you ran, and any checks you skipped. -->
 
-- [ ] `dotnet build OpenApiWeaver.slnx`
+- [ ] `dotnet build OpenApiWeaver.slnx --configuration Release`
 - [ ] `dotnet format OpenApiWeaver.slnx --verify-no-changes --verbosity detailed --no-restore`
-- [ ] `dotnet test OpenApiWeaver.slnx`
+- [ ] `dotnet test --solution OpenApiWeaver.slnx --configuration Release --no-build`
+- [ ] `./tests/PackageCompatibility/verify.ps1`
 - [ ] Not applicable
 
 ## Impact checklist

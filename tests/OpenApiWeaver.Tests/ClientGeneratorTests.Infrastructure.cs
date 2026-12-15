@@ -26,25 +26,7 @@ public sealed partial class ClientGeneratorTests
     private const string SchemaUnsupportedDiagnosticId = "OAW007";
     private const string ParameterUnsupportedDiagnosticId = "OAW008";
 
-    private static readonly ImmutableHashSet<string> s_knownGeneratorDiagnosticIds = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        DocumentEmptyDiagnosticId,
-        DocumentHasWarningsDiagnosticId,
-        DocumentInvalidDiagnosticId,
-        DocumentUnsupportedDiagnosticId,
-        RequestBodyUnsupportedDiagnosticId,
-        DiscriminatorUnsupportedDiagnosticId,
-        SchemaUnsupportedDiagnosticId,
-        ParameterUnsupportedDiagnosticId);
-
-    private static string GenerateSource(string openApi)
-    {
-        var result = RunGenerator(openApi);
-        AssertNoErrorDiagnostics(result);
-        return string.Join(Environment.NewLine, result.GeneratedSources);
-    }
-
-    private static string GenerateSource(string openApi, IReadOnlyDictionary<string, string> additionalFileOptions)
+    private static string GenerateSource(string openApi, IReadOnlyDictionary<string, string>? additionalFileOptions = null)
     {
         var result = RunGenerator(openApi, additionalFileOptions);
         AssertNoErrorDiagnostics(result);
@@ -57,68 +39,64 @@ public sealed partial class ClientGeneratorTests
             .Distinct()
             .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path))];
 
+    // Compile generated code as a .NET 10 consumer, even when the test runner uses a newer compiler.
+    private static readonly CSharpParseOptions s_parseOptions = new(
+        LanguageVersion.CSharp14,
+        DocumentationMode.Diagnose,
+        preprocessorSymbols: ["NET", "NET10_0", "NETCOREAPP", "NET8_0_OR_GREATER", "NET9_0_OR_GREATER", "NET10_0_OR_GREATER"]);
+
+    private static readonly CSharpCompilation s_compilation = CSharpCompilation.Create(
+        "GeneratorTests",
+        [CSharpSyntaxTree.ParseText("internal sealed class Marker {}", s_parseOptions)],
+        s_metadataReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
     private static GeneratorTestResult RunGenerator(
         string openApi,
         IReadOnlyDictionary<string, string>? additionalFileOptions = null,
-        bool isOpenApiWeaverDocument = true,
-        DocumentationMode documentationMode = DocumentationMode.Parse)
+        bool isOpenApiWeaverDocument = true)
     {
-        var generator = new ClientGenerator();
-        // Mirror the symbols the SDK defines for a net10.0 project so version-conditional generated code compiles as in real builds.
-        var parseOptions = new CSharpParseOptions(
-            LanguageVersion.Preview,
-            documentationMode,
-            preprocessorSymbols: ["NET", "NET10_0", "NETCOREAPP", "NET8_0_OR_GREATER", "NET9_0_OR_GREATER", "NET10_0_OR_GREATER"]);
-        var syntaxTree = CSharpSyntaxTree.ParseText("public sealed class Marker {}", parseOptions);
-
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTests",
-            [syntaxTree],
-            s_metadataReferences,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
         var additionalText = new InMemoryAdditionalText("test.yaml", openApi);
-        var effectiveAdditionalFileOptions = CreateAdditionalFileOptions(additionalFileOptions, isOpenApiWeaverDocument);
+        var driver = CreateDriver([additionalText], _ => additionalFileOptions, isOpenApiWeaverDocument);
+        return RunGenerator(ref driver);
+    }
+
+    private static GeneratorDriver CreateDriver(
+        IReadOnlyList<AdditionalText> documents,
+        Func<AdditionalText, IReadOnlyDictionary<string, string>?>? getFileOptions = null,
+        bool isOpenApiWeaverDocument = true)
+    {
         var optionsProvider = new TestAnalyzerConfigOptionsProvider(
             globalOptions: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["build_property.RootNamespace"] = "GeneratorTests"
             },
-            effectiveAdditionalFileOptions.Count == 0
-                ? null
-                : new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
-                {
-                    [additionalText.Path] = effectiveAdditionalFileOptions
-                });
+            documents.ToDictionary(
+                static file => file.Path,
+                file => CreateAdditionalFileOptions(getFileOptions?.Invoke(file), isOpenApiWeaverDocument),
+                StringComparer.Ordinal));
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            generators: [generator.AsSourceGenerator()],
-            additionalTexts: [additionalText],
-            parseOptions: parseOptions,
+        return CSharpGeneratorDriver.Create(
+            generators: [new ClientGenerator().AsSourceGenerator()],
+            additionalTexts: documents,
+            parseOptions: s_parseOptions,
             optionsProvider: optionsProvider);
+    }
 
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
+    private static GeneratorTestResult RunGenerator(ref GeneratorDriver driver)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        driver = driver.RunGeneratorsAndUpdateCompilation(s_compilation, out var output, out var diagnostics, cancellationToken);
+        var result = Assert.Single(driver.GetRunResult().Results);
+        Assert.Null(result.Exception);
 
-        var generatorDiagnostics = driver.GetRunResult()
-            .Results
-            .SelectMany(static result => result.Diagnostics)
-            .ToArray();
+        // OAW diagnostics are asserted by each test. Allow missing XML comments, but check existing ones.
+        Assert.Empty(output.GetDiagnostics(cancellationToken).Where(static diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error
+            || (diagnostic.Severity == DiagnosticSeverity.Warning && diagnostic.Id != "CS1591")));
 
-        var compilationErrors = diagnostics
-            .Concat(outputCompilation.GetDiagnostics())
-            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
-                && !s_knownGeneratorDiagnosticIds.Contains(diagnostic.Id))
-            .ToArray();
-
-        Assert.True(compilationErrors.Length == 0, string.Join(Environment.NewLine, compilationErrors.Select(static error => error.ToString())));
-
-        var generatedSources = driver.GetRunResult()
-            .Results
-            .SelectMany(static result => result.GeneratedSources)
-            .Select(static source => source.SourceText.ToString())
-            .ToArray();
-
-        return new GeneratorTestResult(generatorDiagnostics, generatedSources, outputCompilation);
+        var sources = result.GeneratedSources.Select(static source => source.SourceText.ToString()).ToArray();
+        return new GeneratorTestResult(diagnostics, sources, output);
     }
 
     private static IReadOnlyDictionary<string, string> CreateAdditionalFileOptions(
@@ -187,6 +165,7 @@ public sealed partial class ClientGeneratorTests
     private static LoadedGeneratorAssembly LoadGeneratedAssembly(string openApi)
     {
         var result = RunGenerator(openApi);
+        AssertNoErrorDiagnostics(result);
 
         using var assemblyStream = new MemoryStream();
         var emitResult = result.Compilation.Emit(assemblyStream);

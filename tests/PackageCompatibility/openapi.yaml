@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Inventory
+  version: 1.0.0
+paths:
+  /items:
+    get:
+      operationId: listItems
+      security:
+        - queryKey: []
+      responses:
+        "200":
+          description: OK
+    post:
+      operationId: createItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Item"
+      responses:
+        "204":
+          description: Created
+components:
+  securitySchemes:
+    queryKey:
+      type: apiKey
+      in: query
+      name: api-key
+  schemas:
+    Item:
+      type: object
+      properties:
+        name:
+          type: string

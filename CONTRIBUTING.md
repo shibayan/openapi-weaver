@@ -15,12 +15,26 @@ Thank you for contributing to OpenApiWeaver.
 
 ## Build and Test
 
-Run these commands from the repository root:
+Run the CI checks from the repository root. The repository prefers SDK 10 and allows a newer SDK when 10 is unavailable.
 
 ```bash
-dotnet build OpenApiWeaver.slnx
-dotnet test OpenApiWeaver.slnx
+dotnet --version
+dotnet restore OpenApiWeaver.slnx
+dotnet build OpenApiWeaver.slnx --configuration Release --no-restore
+dotnet format OpenApiWeaver.slnx --verify-no-changes --verbosity detailed --no-restore
+dotnet test --solution OpenApiWeaver.slnx --configuration Release --no-build
 ```
+
+After restore, use PowerShell 7.4 or later to check the NuGet package. The script packs the generator once and compiles a standalone `net10.0` consumer with a fresh package cache. It uses the selected SDK by default.
+
+```powershell
+./tests/PackageCompatibility/verify.ps1
+
+# With SDKs 10 and 11 installed, check the same package with both as CI does.
+./tests/PackageCompatibility/verify.ps1 -SdkMajor 10,11
+```
+
+The consumer stays outside the solution so the initial restore does not depend on a package that has yet to be built.
 
 If you want to inspect generated output manually:
 

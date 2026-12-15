@@ -82,10 +82,9 @@ public sealed partial class ClientGeneratorTests
                   name: session
             """;
 
-        var result = RunGenerator(openApi);
-        AssertNoErrorDiagnostics(result);
-        Assert.DoesNotContain(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken),
-            diagnostic => diagnostic.Id == "CS8604");
+        var source = GenerateSource(openApi);
+        Assert.Contains("ListItemsAsync(", source);
+        Assert.Contains("CreateItemAsync(", source);
     }
 
     [Fact]

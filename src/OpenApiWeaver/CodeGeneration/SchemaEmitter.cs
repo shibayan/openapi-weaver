@@ -5,6 +5,9 @@ namespace OpenApiWeaver.CodeGeneration;
 internal sealed class SchemaEmitter(ClientModel model)
 {
     private readonly Dictionary<string, List<SchemaDefinition>> _nestedSchemasByParent = BuildNestedSchemaLookup(model.Schemas);
+    private readonly Dictionary<string, string> _baseTypes = model.Schemas
+        .Where(static schema => schema.BaseTypeName is not null)
+        .ToDictionary(static schema => schema.QualifiedTypeName, static schema => schema.BaseTypeName!, StringComparer.Ordinal);
 
     public void Emit(IndentedStringBuilder writer)
     {
@@ -40,6 +43,32 @@ internal sealed class SchemaEmitter(ClientModel model)
         }
 
         return lookup;
+    }
+
+    // Preserve existing public property names when they hide a nested type emitted on an ancestor.
+    private HashSet<string>? GetInheritedNestedTypeNames(string typeName)
+    {
+        HashSet<string>? names = null;
+        while (_baseTypes.TryGetValue(typeName, out var baseType))
+        {
+            if (_nestedSchemasByParent.TryGetValue(baseType, out var nestedSchemas))
+            {
+                names ??= new HashSet<string>(StringComparer.Ordinal);
+                foreach (var nested in nestedSchemas)
+                {
+                    names.Add(nested.DeclaredTypeName);
+                    if (nested.EnumKind is SchemaEnumKind.String or SchemaEnumKind.Number
+                        || DictionarySchemaConverterEmitter.RequiresConverter(nested))
+                    {
+                        names.Add(nested.DeclaredTypeName + "JsonConverter");
+                    }
+                }
+            }
+
+            typeName = baseType;
+        }
+
+        return names;
     }
 
     private static void EmitPolymorphicAttributes(IndentedStringBuilder writer, string discriminatorPropertyName, IReadOnlyList<SchemaDerivedTypeDefinition> derivedTypes)
@@ -105,6 +134,7 @@ internal sealed class SchemaEmitter(ClientModel model)
         writer.AppendLine("{");
         using (writer.PushIndent())
         {
+            var inheritedTypes = GetInheritedNestedTypeNames(schema.QualifiedTypeName);
             foreach (var property in schema.Properties)
             {
                 var usesPrivateInit = property.ReadOnly && !DictionarySchemaConverterEmitter.RequiresConverter(schema);
@@ -125,7 +155,13 @@ internal sealed class SchemaEmitter(ClientModel model)
 
                 writer.Append("[JsonPropertyName(\"").Append(EscapeStringLiteral(property.JsonPropertyName)).AppendLine("\")]");
                 var accessors = usesPrivateInit ? "{ get; private init; }" : "{ get; init; }";
-                writer.Append("public ").Append(requiredModifier).Append(property.PropertyTypeName).Append(' ').Append(property.PropertyName).Append(' ').Append(accessors).AppendLine();
+                writer.Append("public ");
+                if (inheritedTypes?.Contains(property.PropertyName) == true)
+                {
+                    writer.Append("new ");
+                }
+
+                writer.Append(requiredModifier).Append(property.PropertyTypeName).Append(' ').Append(property.PropertyName).Append(' ').Append(accessors).AppendLine();
             }
 
             if (_nestedSchemasByParent.TryGetValue(schema.QualifiedTypeName, out var nestedSchemas))
