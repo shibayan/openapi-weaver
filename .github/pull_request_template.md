@@ -22,7 +22,7 @@
 
 - [ ] `dotnet build OpenApiWeaver.slnx --configuration Release`
 - [ ] `dotnet format OpenApiWeaver.slnx --verify-no-changes --verbosity detailed --no-restore`
-- [ ] `dotnet test OpenApiWeaver.slnx --configuration Release --no-build`
+- [ ] `dotnet test --solution OpenApiWeaver.slnx --configuration Release --no-build`
 - [ ] `./tests/PackageCompatibility/verify.ps1`
 - [ ] Not applicable
 

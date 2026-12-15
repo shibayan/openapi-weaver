@@ -61,7 +61,7 @@ jobs:
         run: dotnet format OpenApiWeaver.slnx --verify-no-changes --verbosity detailed --no-restore
 
       - name: Test
-        run: dotnet test OpenApiWeaver.slnx --configuration Release --no-build
+        run: dotnet test --solution OpenApiWeaver.slnx --configuration Release --no-build
 
       - name: Build package consumer with .NET 10 and 11
         shell: pwsh

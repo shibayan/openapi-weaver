@@ -22,7 +22,7 @@ dotnet --version
 dotnet restore OpenApiWeaver.slnx
 dotnet build OpenApiWeaver.slnx --configuration Release --no-restore
 dotnet format OpenApiWeaver.slnx --verify-no-changes --verbosity detailed --no-restore
-dotnet test OpenApiWeaver.slnx --configuration Release --no-build
+dotnet test --solution OpenApiWeaver.slnx --configuration Release --no-build
 ```
 
 After restore, use PowerShell 7.4 or later to check the NuGet package. The script packs the generator once and compiles a standalone `net10.0` consumer with a fresh package cache. It uses the selected SDK by default.

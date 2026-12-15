@@ -57,22 +57,24 @@ public sealed partial class ClientGeneratorTests
         bool isOpenApiWeaverDocument = true)
     {
         var additionalText = new InMemoryAdditionalText("test.yaml", openApi);
-        var driver = CreateDriver([additionalText], additionalFileOptions, isOpenApiWeaverDocument);
+        var driver = CreateDriver([additionalText], _ => additionalFileOptions, isOpenApiWeaverDocument);
         return RunGenerator(ref driver);
     }
 
     private static GeneratorDriver CreateDriver(
         IReadOnlyList<AdditionalText> documents,
-        IReadOnlyDictionary<string, string>? additionalFileOptions = null,
+        Func<AdditionalText, IReadOnlyDictionary<string, string>?>? getFileOptions = null,
         bool isOpenApiWeaverDocument = true)
     {
-        var fileOptions = CreateAdditionalFileOptions(additionalFileOptions, isOpenApiWeaverDocument);
         var optionsProvider = new TestAnalyzerConfigOptionsProvider(
             globalOptions: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["build_property.RootNamespace"] = "GeneratorTests"
             },
-            documents.ToDictionary(static file => file.Path, _ => fileOptions, StringComparer.Ordinal));
+            documents.ToDictionary(
+                static file => file.Path,
+                file => CreateAdditionalFileOptions(getFileOptions?.Invoke(file), isOpenApiWeaverDocument),
+                StringComparer.Ordinal));
 
         return CSharpGeneratorDriver.Create(
             generators: [new ClientGenerator().AsSourceGenerator()],

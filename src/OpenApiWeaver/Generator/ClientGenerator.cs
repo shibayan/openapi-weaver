@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.CodeAnalysis;
@@ -93,7 +94,7 @@ public sealed partial class ClientGenerator : IIncrementalGenerator
             }
 
             var source = new Emitter(model).Emit();
-            productionContext.AddSource($"{SanitizeHintName(input.Path)}.g.cs", SourceText.From(source, Encoding.UTF8));
+            productionContext.AddSource(GetDocumentHintName(input.Path), SourceText.From(source, Encoding.UTF8));
         }
         catch (OperationCanceledException)
         {
@@ -107,6 +108,23 @@ public sealed partial class ClientGenerator : IIncrementalGenerator
         {
             productionContext.ReportDiagnostic(OpenApiWeaverDiagnostics.CreateDocumentInvalid(input.Path, exception.Message));
         }
+    }
+
+    private static string GetDocumentHintName(string path)
+    {
+        // Keep a readable file name, but distinguish paths even when sanitization makes them identical.
+        using var sha256 = SHA256.Create();
+        var hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(path));
+        var suffix = BitConverter.ToString(hash, 0, 16).Replace("-", string.Empty);
+        var name = SanitizeHintName(Path.GetFileName(path));
+
+        // Leave room for the suffix when the compiler writes generated files to disk.
+        if (name.Length > 64)
+        {
+            name = name.Substring(0, 64);
+        }
+
+        return $"{name}.{suffix}.g.cs";
     }
 
     private static string SanitizeHintName(string value)
